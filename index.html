@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat With YouTube Video</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #0f766e;
+      --primary-hover: #0e5f59;
+      --border: #dbe3ef;
+      --danger: #b91c1c;
+      --ok: #166534;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #eef2ff 0%, #f0fdfa 100%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    label {
+      display: block;
+      margin: 0 0 6px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    input, textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.2s ease;
+      background: #fff;
+    }
+
+    input:focus, textarea:focus {
+      border-color: var(--primary);
+    }
+
+    textarea {
+      min-height: 96px;
+      resize: vertical;
+    }
+
+    .actions {
+      margin-top: 12px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 0;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    button:hover {
+      background: var(--primary-hover);
+    }
+
+    button:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+
+    .result {
+      margin-top: 12px;
+      border-radius: 8px;
+      padding: 12px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .error {
+      color: var(--danger);
+      border-color: #fecaca;
+      background: #fef2f2;
+    }
+
+    .success {
+      color: var(--ok);
+      border-color: #bbf7d0;
+      background: #f0fdf4;
+    }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 14px;
+      }
+
+      .card {
+        padding: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="card">
+      <h1>Chat With YouTube Video</h1>
+      <p class="subtitle">Load a transcript from a YouTube URL, then ask questions about the video.</p>
+    </section>
+
+    <section class="card">
+      <label for="apiBase">API Base URL</label>
+      <input id="apiBase" type="text" value="http://127.0.0.1:8000" />
+      <p class="subtitle">If you open this page from /ui, keep this as-is unless your API runs on a different host/port.</p>
+    </section>
+
+    <section class="card">
+      <h2>1) Load Video</h2>
+      <label for="videoUrl">YouTube URL</label>
+      <input id="videoUrl" type="text" placeholder="https://youtu.be/xxxxxxxxxxx" />
+      <div class="actions">
+        <button id="loadBtn">Load Transcript</button>
+      </div>
+      <div id="loadResult" class="result" style="display:none"></div>
+    </section>
+
+    <section class="card">
+      <h2>2) Ask Question</h2>
+      <label for="question">Question</label>
+      <textarea id="question" placeholder="What is the main motive of the video?"></textarea>
+      <div class="actions">
+        <button id="askBtn">Ask</button>
+      </div>
+      <div id="askResult" class="result" style="display:none"></div>
+    </section>
+  </main>
+
+  <script>
+    const loadBtn = document.getElementById("loadBtn");
+    const askBtn = document.getElementById("askBtn");
+    const apiBaseInput = document.getElementById("apiBase");
+    const videoUrlInput = document.getElementById("videoUrl");
+    const questionInput = document.getElementById("question");
+    const loadResult = document.getElementById("loadResult");
+    const askResult = document.getElementById("askResult");
+
+    function showResult(el, text, isError = false) {
+      el.style.display = "block";
+      el.classList.remove("error", "success");
+      el.classList.add(isError ? "error" : "success");
+      el.textContent = text;
+    }
+
+    function getApiBase() {
+      return apiBaseInput.value.trim().replace(/\/$/, "");
+    }
+
+    async function postJson(url, payload) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      let data = null;
+      try {
+        data = await response.json();
+      } catch (_e) {
+        data = null;
+      }
+
+      if (!response.ok) {
+        const errorMessage = data && data.detail ? String(data.detail) : `Request failed with status ${response.status}`;
+        throw new Error(errorMessage);
+      }
+
+      return data;
+    }
+
+    loadBtn.addEventListener("click", async () => {
+      const url = videoUrlInput.value.trim();
+      if (!url) {
+        showResult(loadResult, "Please enter a YouTube URL.", true);
+        return;
+      }
+
+      loadBtn.disabled = true;
+      showResult(loadResult, "Loading transcript...", false);
+
+      try {
+        const data = await postJson(`${getApiBase()}/load-video`, { url });
+        showResult(
+          loadResult,
+          `Status: ${data.status}\nVideo ID: ${data.video_id}\nChunks Stored: ${data.chunks_stored}\nMessage: ${data.message}`,
+          false
+        );
+      } catch (error) {
+        showResult(loadResult, error.message, true);
+      } finally {
+        loadBtn.disabled = false;
+      }
+    });
+
+    askBtn.addEventListener("click", async () => {
+      const question = questionInput.value.trim();
+      if (!question) {
+        showResult(askResult, "Please enter a question.", true);
+        return;
+      }
+
+      askBtn.disabled = true;
+      showResult(askResult, "Getting answer...", false);
+
+      try {
+        const data = await postJson(`${getApiBase()}/ask`, { question });
+        showResult(
+          askResult,
+          `Answer:\n${data.answer}\n\nChunks Used: ${data.chunks_used}`,
+          false
+        );
+      } catch (error) {
+        showResult(askResult, error.message, true);
+      } finally {
+        askBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
